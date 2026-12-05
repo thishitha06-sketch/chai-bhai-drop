@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Chai Bhai Drop</title>
+<script src="https://game-cdn.poki.com/scripts/v2/poki-sdk.js"></script>
+<style>
+  html,body{margin:0;height:100%;background:#3b2216;overflow:hidden;touch-action:none;
+    user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  #stage{position:fixed;inset:0;overflow:hidden}
+  canvas{display:block;touch-action:none;width:100%;height:100%}
+  .overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    background:rgba(40,20,10,.72);color:#fff}
+  .panel{width:420px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;
+    transform:scale(var(--s,1));transform-origin:center;flex:none}
+  #menu{cursor:pointer}
+  .hidden{display:none}
+  h1{margin:0;font-size:42px;line-height:1;color:#FFD54A;text-shadow:0 4px 0 #8a3b12,0 8px 18px rgba(0,0,0,.4)}
+  .sub{font-size:17px;opacity:.95;margin:4px 0 10px}
+  .big{font-size:46px;font-weight:800;color:#FFD54A}
+  button.play{font:800 24px system-ui,sans-serif;padding:14px 46px;border:0;border-radius:40px;
+    background:#FF7A2F;color:#fff;box-shadow:0 6px 0 #a8430f;cursor:pointer}
+  button.play:active{transform:translateY(4px);box-shadow:0 2px 0 #a8430f}
+  #mute,#pauseBtn{position:absolute;top:10px;right:10px;width:40px;height:40px;border-radius:50%;border:0;
+    background:rgba(255,255,255,.6);font-size:20px;cursor:pointer;z-index:5}
+  #pauseBtn{right:58px}
+  .small{font-size:14px;opacity:.8}
+  button.ghost{font:800 17px system-ui,sans-serif;padding:9px 22px;border:2px solid #FFD54A;border-radius:30px;
+    background:rgba(0,0,0,.2);color:#FFD54A;cursor:pointer}
+  /* Poki: rewarded button must not be green, must show a video icon, and be no bigger than the normal button */
+  button.reward{font:800 15px system-ui,sans-serif;padding:10px 18px;border:0;border-radius:30px;
+    background:#7E57C2;color:#fff;box-shadow:0 4px 0 #4527a0;cursor:pointer;max-width:330px}
+  #albumGrid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;width:400px;margin:4px 0 8px}
+  .card{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.1);border-radius:14px;padding:6px 8px;text-align:left}
+  .card img{width:58px;height:58px;flex:none}
+  .card.locked img{filter:brightness(0);opacity:.35}
+  .card b{display:block;font-size:14px;color:#FFD54A}
+  .card span{display:block;font-size:11px;opacity:.85;line-height:1.25}
+  #winImg{animation:bob 1.2s ease-in-out infinite alternate}
+  @keyframes bob{from{transform:translateY(0) scale(1) rotate(-4deg)}to{transform:translateY(-14px) scale(1.06) rotate(4deg)}}
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="c"></canvas>
+  <button id="mute" aria-label="Sound on or off">🔊</button>
+  <button id="pauseBtn" aria-label="Pause">⏸</button>
+  <div id="menu" class="overlay"><div class="panel">
+    <h1>Chai Bhai<br>Drop</h1>
+    <div class="sub">Drop. Merge. Become the Chai Samrat 👑</div>
+    <button class="play" id="playBtn">PLAY</button>
+    <div class="small" id="menuBest"></div>
+    <button class="ghost" id="albumBtn">🫖 Chai Family <span id="albumCount"></span></button>
+    <div class="small" id="howTo">Move the mouse to aim · Click or Space to drop</div>
+  </div></div>
+  <div id="album" class="overlay hidden"><div class="panel">
+    <div style="font-size:30px;font-weight:900;color:#FFD54A">🫖 Chai Family</div>
+    <div class="small" id="albumSub"></div>
+    <div id="albumGrid"></div>
+    <button class="play" id="albumClose">BACK</button>
+  </div></div>
+  <div id="pause" class="overlay hidden"><div class="panel">
+    <div style="font-size:34px;font-weight:900">Paused ☕</div>
+    <button class="play" id="resumeBtn">RESUME</button>
+    <div class="small" id="pauseHint">Esc or P to resume</div>
+  </div></div>
+  <div id="over" class="overlay hidden"><div class="panel">
+    <div style="font-size:30px;font-weight:800">Cup overflow! ☕</div>
+    <div class="small">Score</div>
+    <div class="big" id="finalScore">0</div>
+    <div id="newBest" style="color:#7CFC8A;font-weight:800" class="hidden">NEW BEST! 🎉</div>
+    <div class="small" id="overBest"></div>
+    <button class="play" id="againBtn">PLAY AGAIN</button>
+    <button class="reward hidden" id="reviveBtn">▶️ Watch a video: clear the top &amp; continue</button>
+    <div class="small">Your best score is saved on this device</div>
+  </div></div>
+  <div id="win" class="overlay hidden"><div class="panel">
+    <img id="winImg" src="img/10-chai-king.webp" alt="Chai Samrat" width="190" height="190">
+    <div style="font-size:32px;font-weight:900;color:#FFD54A;text-shadow:0 3px 0 #8a3b12">You are the<br>CHAI SAMRAT! 👑</div>
+    <div class="sub">All 10 characters merged. Legend!</div>
+    <div class="small">Score so far</div>
+    <div class="big" id="winScore">0</div>
+    <button class="play" id="keepBtn">KEEP PLAYING</button>
+    <div class="small">Merge two Samrats for +200 bonus!</div>
+  </div></div>
+</div>
+
+<script>
+(() => {
+"use strict";
+
+// ---------- Poki SDK wrapper (works without the SDK too) ----------
+// Rules followed: gameLoadingFinished once after loading; gameplayStart only on player input;
+// gameplayStop on every interruption; never the same event twice in a row; audio muted during ads.
+const Poki = {
+  ok: false, playing: false, inAd: false,
+  init(assetsReady) {
+    if (!window.PokiSDK) return;
+    // .catch = SDK blocked (e.g. ad blocker): the game must stay playable, so just continue without it
+    PokiSDK.init().then(() => assetsReady).then(() => {
+      this.ok = true;
+      PokiSDK.gameLoadingFinished();          // only after the character art has loaded
+      if (this.playing) PokiSDK.gameplayStart(); // player tapped PLAY before the SDK was ready
+    }).catch(() => {});
+  },
+  start() { if (this.playing) return; this.playing = true; if (this.ok) PokiSDK.gameplayStart(); },
+  stop()  { if (!this.playing) return; this.playing = false; if (this.ok) PokiSDK.gameplayStop(); },
+  happy() { try { if (this.ok && typeof PokiSDK.happyTime === "function") PokiSDK.happyTime(1); } catch (e) {} },
+  // optional rewarded video; calls cb(true) only if the player watched it
+  rewarded(cb) {
+    if (!this.ok || this.inAd) return cb(false);
+    this.inAd = true; audioPause(true);
+    const done = ok => { this.inAd = false; audioPause(false); cb(!!ok); };
+    PokiSDK.rewardedBreak().then(done).catch(() => done(false));
+  },
+  breakThen(cb) {
+    if (!this.ok || this.inAd) return cb();
+    this.inAd = true; audioPause(true);
+    const done = () => { this.inAd = false; audioPause(false); cb(); };
+    PokiSDK.commercialBreak().then(done).catch(done);
+  }
+};
+
+// ---------- Layout (logical units) ----------
+const W = 420, H = 760;
+const L = 15, R = 405, TOP = 150, BOT = 700;
+const DROP_Y = 108, DANGER_Y = TOP;
+const G = 1700, E = 0.12, STEP = 1 / 120;
+
+// ---------- Characters ----------
+const TIERS = [
+  // Sizes tuned with tools/bot-sim.js (200 games each): an average-skill bot reaches Chai Samrat
+  // in ~0.5% of games (skilled ~2%), Chai Bhai in ~50%, Chai Uncle in ~95%.
+  { n: "Chai Patti",   r: 18,  c: "#6BBF59", line: "Fresh from the garden!" },
+  { n: "Elaichi",      r: 25,  c: "#A8D46F", line: "Little pod, big flavour." },
+  { n: "Adrak",        r: 33,  c: "#E8B04B", line: "Spicy and proud of it." },
+  { n: "Chotu",        r: 42,  c: "#F4A261", line: "Do cutting, jaldi!" },
+  { n: "Cutting Chai", r: 52,  c: "#D9894F", line: "Half glass, full mood." },
+  { n: "Kulhad",       r: 64,  c: "#B5552F", line: "Clay cup, desi soul." },
+  { n: "Chai Wala",    r: 78,  c: "#8D5524", line: "Pours from one metre high." },
+  { n: "Chai Uncle",   r: 95,  c: "#6F4E37", line: "Has opinions on everything." },
+  { n: "Chai Bhai",    r: 110, c: "#4E342E", line: "Boss of the tapri. Respect." },
+  { n: "Chai Samrat",  r: 124, c: "#FFC300", line: "Only true legends get here." },
+];
+// Desi shout-outs for merges (Hindi + Telugu slang)
+const SHOUTS = ["Kadak!", "Wah!", "Ek number!", "Jhakaas!", "Mast!", "Super ra!", "Keka!", "Adurs!", "Bindaas!", "Kirrak!"];
+// merge notes climb a pentatonic scale, so bigger merges sound "higher"
+const NOTES = [262, 294, 330, 392, 440, 523, 587, 659, 784, 880];
+const MAX = TIERS.length - 1;
+
+// Character artwork (falls back to the drawn characters until each image loads)
+const ART = ["1-chai-patti", "2-elaichi", "3-adrak", "4-chotu", "5-cutting-chai",
+             "6-kulhad", "7-chai-wala", "8-chai-uncle", "9-chai-bhai", "10-chai-king"];
+const ART_SCALE = 1.16; // artwork is a bit bigger than the physics circle (hats, leaves, crowns)
+const IMGS = ART.map(n => { const im = new Image(); im.src = "img/" + n + ".webp"; return im; });
+// resolves when every image has loaded or failed (a failed image falls back to the drawn character)
+const imagesReady = Promise.all(IMGS.map(im => im.decode ? im.decode().catch(() => {}) : Promise.resolve()));
+const POINTS = [1, 3, 6, 10, 15, 21, 28, 36, 45, 55];
+const SPAWN_W = [30, 28, 22, 12, 8];
+
+// ---------- Canvas ----------
+const cv = document.getElementById("c");
+const ctx = cv.getContext("2d");
+// The canvas covers the whole screen (Poki: 16:9 on desktop, full screen on mobile).
+// The cup keeps its portrait shape in the middle; the extra space left/right (OX) and
+// top/bottom (OY) is filled with background art.
+let scale = 1, OX = 0, OY = 0;
+function resize() {
+  const vw = Math.max(1, innerWidth), vh = Math.max(1, innerHeight);
+  scale = Math.min(vw / W, vh / H);
+  OX = (vw / scale - W) / 2; OY = (vh / scale - H) / 2;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width = Math.round(vw * dpr); cv.height = Math.round(vh * dpr);
+  ctx.setTransform(scale * dpr, 0, 0, scale * dpr, OX * scale * dpr, OY * scale * dpr);
+  document.documentElement.style.setProperty("--s", scale);
+}
+addEventListener("resize", resize); resize();
+
+// ---------- Storage ----------
+function loadBest() { try { return +localStorage.getItem("chaiBhaiBest") || 0; } catch (e) { return 0; } }
+function saveBest(v) { try { localStorage.setItem("chaiBhaiBest", v); } catch (e) {} }
+let best = loadBest();
+let bestTier = (() => { try { return Math.max(0, Math.min(9, Math.floor(+localStorage.getItem("chaiBhaiTier") || 0))); } catch (e) { return 0; } })();
+if (!Number.isFinite(best) || best < 0) best = 0;
+
+// ---------- Sound ----------
+let actx = null, muted = false, adMuted = false;
+function audioPause(on) { // all game audio off while an ad plays
+  adMuted = on;
+  try { if (actx) on ? actx.suspend() : actx.resume(); } catch (e) {}
+}
+function tone(freq, dur, type = "sine", vol = 0.15, slide = 1.5) {
+  if (muted || adMuted) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const t0 = actx.currentTime, o = actx.createOscillator(), g = actx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t0);
+    o.frequency.exponentialRampToValueAtTime(freq * slide, t0 + dur);
+    g.gain.setValueAtTime(vol, t0);
+    g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+    o.connect(g).connect(actx.destination);
+    o.start(t0); o.stop(t0 + dur);
+  } catch (e) {}
+}
+const muteBtn = document.getElementById("mute");
+muteBtn.addEventListener("click", e => { e.stopPropagation(); muted = !muted; muteBtn.textContent = muted ? "🔇" : "🔊"; });
+muteBtn.addEventListener("pointerdown", e => e.stopPropagation());
+muteBtn.addEventListener("pointerup", e => e.stopPropagation());
+
+// ---------- State ----------
+let state = "menu", bodies = [], parts = [], pops = [];
+let score = 0, aimX = W / 2, cur = 0, nxt = 0, cooldown = 0;
+let dangerT = 0, gameT = 0, combo = 1, lastMerge = -9, shake = 0, nextId = 1;
+let kingReached = false, restarting = false, revived = false;
+let rings = [], banner = null, tutT = 0;
+let tutDone = (() => { try { return localStorage.getItem("chaiBhaiTut") === "1"; } catch (e) { return false; } })();
+
+function randTier() {
+  const max = Math.min(SPAWN_W.length, 5);
+  let tot = 0; for (let i = 0; i < max; i++) tot += SPAWN_W[i];
+  let r = Math.random() * tot;
+  for (let i = 0; i < max; i++) { r -= SPAWN_W[i]; if (r < 0) return i; }
+  return 0;
+}
+function newBody(x, y, t) {
+  return { id: nextId++, x, y, vx: 0, vy: 0, t, r: TIERS[t].r, age: 0, dead: false,
+           grow: 0.55, blinkT: 1 + Math.random() * 4 };
+}
+
+function startGame() {
+  bodies = []; parts = []; pops = [];
+  score = 0; cooldown = 0.2; dangerT = 0; gameT = 0; combo = 1; lastMerge = -9;
+  cur = randTier(); nxt = randTier();
+  kingReached = false; restarting = false; revived = false;
+  rings = []; banner = null; tutT = 0;
+  state = "play";
+  document.getElementById("menu").classList.add("hidden");
+  document.getElementById("over").classList.add("hidden");
+  document.getElementById("win").classList.add("hidden");
+  Poki.start();
+}
+
+function showWin() {
+  state = "win";
+  Poki.stop(); Poki.happy();
+  for (let i = 0; i < 6; i++) burst(60 + Math.random() * 300, 200 + Math.random() * 300, ["#FFD54A", "#FF5252", "#7CFC8A", "#40C4FF"][i % 4], 30);
+  [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, 0.35, "triangle", 0.18, 1.01), i * 140));
+  setTimeout(() => {
+    if (state !== "win") return; // player already pressed Space to keep playing
+    document.getElementById("winScore").textContent = score;
+    document.getElementById("win").classList.remove("hidden");
+  }, 700);
+}
+function keepPlaying() {
+  if (state !== "win") return;
+  document.getElementById("win").classList.add("hidden");
+  state = "play"; cooldown = 0.3;
+  Poki.start();
+}
+
+function pauseGame() {
+  if (state !== "play") return;
+  state = "pause";
+  Poki.stop();
+  document.getElementById("pause").classList.remove("hidden");
+}
+function resumeGame() {
+  if (state !== "pause" || Poki.inAd) return;
+  // Poki pattern for pause/unpause: gameplayStop -> commercialBreak -> gameplayStart
+  Poki.breakThen(() => {
+    document.getElementById("pause").classList.add("hidden");
+    state = "play"; cooldown = 0.25;
+    Poki.start();
+  });
+}
+
+function gameOver() {
+  if (state !== "play") return;
+  state = "over"; shake = 12;
+  tone(400, 0.6, "sawtooth", 0.12, 0.3);
+  Poki.stop();
+  const isBest = score > best;
+  if (isBest) { best = score; saveBest(best); }
+  setTimeout(() => {
+    if (state !== "over") return;
+    document.getElementById("finalScore").textContent = score;
+    document.getElementById("overBest").textContent = "Best: " + best;
+    document.getElementById("newBest").classList.toggle("hidden", !isBest);
+    // one optional revive per game, only when ads can actually play (never with an ad blocker)
+    document.getElementById("reviveBtn").classList.toggle("hidden", revived || !Poki.ok);
+    document.getElementById("over").classList.remove("hidden");
+  }, 900);
+}
+
+function revive() {
+  if (state !== "over" || revived || Poki.inAd) return;
+  Poki.rewarded(watched => {
+    if (!watched || state !== "over") return; // no reward unless the video was watched
+    revived = true;
+    // clear everything in the top part of the cup so there's room again
+    bodies = bodies.filter(b => b.y - b.r > TOP + 230);
+    for (let i = 0; i < 5; i++) burst(60 + i * 75, TOP + 100, "#FFD54A", 14);
+    popup(W / 2, 300, "Space cleared! Go!", "#FFD54A", 30);
+    dangerT = 0; cooldown = 0.4; state = "play";
+    document.getElementById("over").classList.add("hidden");
+    Poki.start();
+  });
+}
+
+// ---------- Chai Family album ----------
+function openAlbum() {
+  const grid = document.getElementById("albumGrid");
+  grid.replaceChildren();
+  TIERS.forEach((T, i) => {
+    const got = i <= bestTier;
+    const card = document.createElement("div"); card.className = "card" + (got ? "" : " locked");
+    const im = document.createElement("img"); im.src = "img/" + ART[i] + ".webp"; im.alt = got ? T.n : "Locked";
+    const txt = document.createElement("div");
+    const b = document.createElement("b"); b.textContent = got ? T.n : "???";
+    const s = document.createElement("span"); s.textContent = got ? T.line : "Keep merging to find out!";
+    txt.append(b, s); card.append(im, txt); grid.append(card);
+  });
+  document.getElementById("albumSub").textContent = (bestTier + 1) + " of " + TIERS.length + " found";
+  document.getElementById("menu").classList.add("hidden");
+  document.getElementById("album").classList.remove("hidden");
+}
+function closeAlbum() {
+  document.getElementById("album").classList.add("hidden");
+  document.getElementById("menu").classList.remove("hidden");
+}
+const albumOpen = () => !document.getElementById("album").classList.contains("hidden");
+
+function drop() {
+  if (state !== "play" || cooldown > 0) return;
+  const r = TIERS[cur].r;
+  const b = newBody(clamp(aimX, L + r, R - r), DROP_Y, cur);
+  b.grow = 1; b.vy = 60;
+  bodies.push(b);
+  tone(220, 0.08, "sine", 0.08, 0.7);
+  cur = nxt; nxt = randTier(); cooldown = 0.45;
+  if (!tutDone) { tutDone = true; try { localStorage.setItem("chaiBhaiTut", "1"); } catch (e) {} }
+}
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// ---------- Input ----------
+function toLocal(e) { const rc = cv.getBoundingClientRect(); return (e.clientX - rc.left) / scale - OX; }
+cv.addEventListener("pointermove", e => { aimX = toLocal(e); });
+cv.addEventListener("pointerdown", e => { aimX = toLocal(e); });
+cv.addEventListener("pointerup", e => { aimX = toLocal(e); drop(); });
+addEventListener("keydown", e => {
+  const k = e.code;
+  // stop arrow keys / space from scrolling the Poki page around the game
+  if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space"].includes(k)) e.preventDefault();
+  if (k === "Escape" || k === "KeyP") { if (state === "play") pauseGame(); else if (state === "pause") resumeGame(); return; }
+  if (k === "ArrowLeft" || k === "KeyA") aimX -= 18;
+  else if (k === "ArrowRight" || k === "KeyD") aimX += 18;
+  else if (k === "Space" || k === "Enter" || k === "ArrowDown") {
+    if (e.repeat) return;
+    if (state === "play") drop();
+    else if (state === "menu" && !albumOpen()) startGame();
+    else if (state === "win") keepPlaying();
+    else if (state === "pause") resumeGame();
+  }
+  aimX = clamp(aimX, L, R);
+});
+document.addEventListener("touchmove", e => e.preventDefault(), { passive: false });
+document.addEventListener("wheel", e => e.preventDefault(), { passive: false });
+document.addEventListener("contextmenu", e => e.preventDefault());
+document.addEventListener("visibilitychange", () => { if (document.hidden) pauseGame(); });
+// tapping anywhere on the start screen starts the game (fewer clicks to gameplay)
+document.getElementById("menu").addEventListener("click", () => { if (state === "menu") startGame(); });
+document.getElementById("resumeBtn").addEventListener("click", resumeGame);
+document.getElementById("reviveBtn").addEventListener("click", revive);
+document.getElementById("albumBtn").addEventListener("click", e => { e.stopPropagation(); openAlbum(); });
+document.getElementById("albumClose").addEventListener("click", closeAlbum);
+document.getElementById("albumCount").textContent = "(" + (bestTier + 1) + "/" + TIERS.length + ")";
+const touch = matchMedia("(pointer: coarse)").matches;
+document.getElementById("howTo").textContent = touch
+  ? "Slide your finger to aim · Lift to drop"
+  : "Move the mouse to aim · Click or Space to drop · Esc to pause";
+document.getElementById("pauseHint").textContent = touch ? "Tap Resume to continue" : "Esc, P or Space to resume";
+const pauseBtn = document.getElementById("pauseBtn");
+pauseBtn.addEventListener("click", e => { e.stopPropagation(); if (state === "play") pauseGame(); else resumeGame(); });
+pauseBtn.addEventListener("pointerup", e => e.stopPropagation());
+pauseBtn.addEventListener("pointerdown", e => e.stopPropagation());
+document.getElementById("againBtn").addEventListener("click", () => {
+  if (restarting || state !== "over" || Poki.inAd) return; // ignore double taps while an ad is showing
+  restarting = true;
+  Poki.breakThen(startGame);
+});
+document.getElementById("keepBtn").addEventListener("click", keepPlaying);
+
+// ---------- Physics ----------
+function update(h) {
+  gameT += h; cooldown -= h;
+  for (const b of bodies) {
+    b.vy += G * h;
+    b.vx *= 0.999;
+    b.vx = clamp(b.vx, -1400, 1400); b.vy = clamp(b.vy, -1400, 1400);
+    b.x += b.vx * h; b.y += b.vy * h; b.age += h;
+    if (b.grow < 1) b.grow = Math.min(1, b.grow + h * 5);
+  }
+  const merges = [];
+  for (let it = 0; it < 4; it++) {
+    for (let i = 0; i < bodies.length; i++) {
+      const a = bodies[i]; if (a.dead) continue;
+      for (let j = i + 1; j < bodies.length; j++) {
+        const b = bodies[j]; if (b.dead) continue;
+        const dx = b.x - a.x, dy = b.y - a.y, rs = a.r + b.r, d2 = dx * dx + dy * dy;
+        if (d2 >= rs * rs) continue;
+        if (a.t === b.t) { a.dead = b.dead = true; merges.push([a, b]); break; }
+        const d = Math.sqrt(d2);
+        // two characters at exactly the same spot: push them apart vertically
+        const nx = d > 0.001 ? dx / d : 0, ny = d > 0.001 ? dy / d : 1, ov = rs - d;
+        const ia = 1 / (a.r * a.r), ib = 1 / (b.r * b.r), sum = ia + ib;
+        a.x -= nx * ov * ia / sum; a.y -= ny * ov * ia / sum;
+        b.x += nx * ov * ib / sum; b.y += ny * ov * ib / sum;
+        const rvx = b.vx - a.vx, rvy = b.vy - a.vy, vn = rvx * nx + rvy * ny;
+        if (vn < 0) {
+          if (vn < -420) { const up = a.y < b.y ? a : b; up.sq = Math.max(up.sq || 0, Math.min(0.2, -vn / 4500)); }
+          const jn = -(1 + E) * vn / sum;
+          a.vx -= jn * ia * nx; a.vy -= jn * ia * ny;
+          b.vx += jn * ib * nx; b.vy += jn * ib * ny;
+          const tx = -ny, ty = nx, vt = rvx * tx + rvy * ty, jt = -vt / sum * 0.08;
+          a.vx -= jt * ia * tx; a.vy -= jt * ia * ty;
+          b.vx += jt * ib * tx; b.vy += jt * ib * ty;
+        }
+      }
+    }
+    for (const b of bodies) {
+      if (b.x < L + b.r) { b.x = L + b.r; if (b.vx < 0) b.vx *= -0.2; }
+      if (b.x > R - b.r) { b.x = R - b.r; if (b.vx > 0) b.vx *= -0.2; }
+      if (b.y > BOT - b.r) {
+        b.y = BOT - b.r;
+        if (b.vy > 420) b.sq = Math.max(b.sq || 0, Math.min(0.22, b.vy / 4000));
+        if (b.vy > 0) b.vy *= -0.15; b.vx *= 0.985;
+      }
+    }
+  }
+  if (merges.length) {
+    bodies = bodies.filter(b => !b.dead);
+    for (const [a, b] of merges) doMerge(a, b);
+  }
+  // Overflow check: a settled character poking above the cup rim for too long
+  let over = false;
+  for (const b of bodies) if (b.age > 1.2 && b.y - b.r < DANGER_Y && Math.abs(b.vy) < 250) { over = true; break; }
+  dangerT = over ? dangerT + h : Math.max(0, dangerT - h * 2);
+  if (dangerT > 2.2) gameOver();
+}
+
+function doMerge(a, b) {
+  const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, t = a.t;
+  combo = (gameT - lastMerge < 0.9) ? combo + 1 : 1; lastMerge = gameT;
+  burst(mx, my, TIERS[t].c, 10 + t * 2);
+  rings.push({ x: mx, y: my, r: TIERS[t].r, life: 1, c: t >= 7 ? "#FFD54A" : "#fff" });
+  if (t === MAX) {
+    const pts = 200 * combo; score += pts; shake = 10;
+    popup(mx, my - 20, "DOUBLE SAMRAT! +" + pts, "#FFD54A", 26);
+    tone(523, 0.5, "triangle", 0.2, 2);
+    return;
+  }
+  const nt = t + 1, nb = newBody(mx, my, nt);
+  nb.vx = (a.vx + b.vx) / 2; nb.vy = Math.min(a.vy, b.vy) - 90; nb.age = 0.6;
+  bodies.push(nb);
+  const pts = POINTS[nt] * combo; score += pts;
+  if (nt > bestTier) {
+    bestTier = nt; try { localStorage.setItem("chaiBhaiTier", nt); } catch (e) {}
+    if (nt < MAX) banner = { t: nt, life: 2.8 };  // first time ever: show the "NEW CHARACTER" card
+  }
+  popup(mx, my - TIERS[nt].r * 0.6, TIERS[nt].n + "!", "#fff", 14 + nt * 1.5);
+  popup(mx, my + 8, "+" + pts, "#FFE082", 16);
+  if (combo >= 2) popup(W / 2, 200, "Combo x" + combo + "!", "#FF5252", 24 + Math.min(combo, 6) * 2);
+  if ((nt >= 4 && Math.random() < 0.6) || combo >= 3)
+    popup(clamp(mx, 80, W - 80), my - TIERS[nt].r - 18, SHOUTS[(Math.random() * SHOUTS.length) | 0], "#FF8A3D", 22 + nt);
+  if (nt === MAX) {
+    popup(W / 2, 260, "CHAI SAMRAT! 👑", "#FFD54A", 34); shake = 14;
+    if (!kingReached) { kingReached = true; showWin(); }
+  }
+  if (nt >= 6) shake = Math.max(shake, nt - 2);
+  // musical merge: note climbs with the character, combos add a higher sparkle note
+  tone(NOTES[nt], 0.22, "triangle", 0.16, 1.02);
+  tone(NOTES[nt] * 2, 0.12, "sine", 0.05, 1.02);
+  if (combo >= 2) setTimeout(() => tone(NOTES[Math.min(9, nt + combo)] * 2, 0.15, "sine", 0.07, 1.02), 70);
+}
+
+function burst(x, y, c, n) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, s = 80 + Math.random() * 220;
+    if (parts.length > 400) break; // cap effects so huge combo chains can't slow old phones
+    parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 80, life: 0.6 + Math.random() * 0.4,
+                 c: Math.random() < 0.3 ? "#fff" : c, r: 2 + Math.random() * 4 });
+  }
+}
+function popup(x, y, text, c, size) { if (pops.length < 30) pops.push({ x, y, text, c, size, life: 1 }); }
+
+function updateFx(dt) {
+  for (const p of parts) { p.vy += 500 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; }
+  parts = parts.filter(p => p.life > 0);
+  for (const p of pops) { p.y -= 40 * dt; p.life -= dt * 0.9; }
+  pops = pops.filter(p => p.life > 0);
+  for (const b of bodies) {
+    b.blinkT -= dt; if (b.blinkT < -0.12) b.blinkT = 2 + Math.random() * 4;
+    if (b.sq) b.sq = Math.max(0, b.sq - dt * 1.2);
+  }
+  for (const g of rings) g.life -= dt * 2.2;
+  rings = rings.filter(g => g.life > 0);
+  if (banner) { banner.life -= dt; if (banner.life <= 0) banner = null; }
+  tutT += dt;
+  shake = Math.max(0, shake - dt * 40);
+}
+
+// ---------- Drawing ----------
+function shade(hex, amt) {
+  const n = parseInt(hex.slice(1), 16);
+  const f = v => clamp(v + amt, 0, 255);
+  return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
+}
+
+function drawChar(x, y, r, t, blink) {
+  const T = TIERS[t];
+  const img = IMGS[t];
+  if (img.complete && img.naturalWidth) {
+    const s = r * 2 * ART_SCALE;
+    ctx.drawImage(img, x - s / 2, y - s / 2, s, s);
+    return;
+  }
+  ctx.save(); ctx.translate(x, y);
+  // back accessories
+  if (t === 0) { ctx.fillStyle = "#2E7D32"; ctx.beginPath(); ctx.ellipse(r * 0.3, -r * 0.95, r * 0.5, r * 0.22, -0.6, 0, Math.PI * 2); ctx.fill(); }
+  if (t === 3) { ctx.strokeStyle = "#3b2216"; ctx.lineWidth = r * 0.08; ctx.lineCap = "round";
+    for (let k = -1; k <= 1; k++) { ctx.beginPath(); ctx.moveTo(k * r * 0.18, -r * 0.92); ctx.quadraticCurveTo(k * r * 0.3, -r * 1.25, k * r * 0.4 + r * 0.1, -r * 1.2); ctx.stroke(); } }
+  // body
+  const g = ctx.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.1, 0, 0, r);
+  g.addColorStop(0, shade(T.c, 55)); g.addColorStop(1, T.c);
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+  ctx.lineWidth = Math.max(2, r * 0.07); ctx.strokeStyle = shade(T.c, -65); ctx.stroke();
+  // body details
+  ctx.save(); ctx.beginPath(); ctx.arc(0, 0, r * 0.97, 0, Math.PI * 2); ctx.clip();
+  if (t === 1) { ctx.strokeStyle = shade(T.c, -35); ctx.lineWidth = r * 0.06;
+    for (let k = -1; k <= 1; k += 2) { ctx.beginPath(); ctx.ellipse(k * r * 0.55, 0, r * 0.25, r * 0.95, 0, 0, Math.PI * 2); ctx.stroke(); } }
+  if (t === 4) { ctx.fillStyle = "rgba(255,255,255,0.35)"; ctx.fillRect(-r, -r, 2 * r, r * 0.5);
+    ctx.fillStyle = "rgba(255,255,255,0.5)"; ctx.fillRect(-r, -r * 0.52, 2 * r, r * 0.05); }
+  if (t === 5) { ctx.strokeStyle = shade(T.c, -45); ctx.lineWidth = r * 0.07;
+    ctx.beginPath(); ctx.ellipse(0, -r * 0.62, r * 0.8, r * 0.16, 0, 0, Math.PI * 2); ctx.stroke(); }
+  if (t === 9) { ctx.fillStyle = "rgba(255,255,255,0.25)"; ctx.beginPath(); ctx.arc(-r * 0.4, -r * 0.45, r * 0.25, 0, Math.PI * 2); ctx.fill(); }
+  ctx.restore();
+  // cheeks
+  ctx.fillStyle = "rgba(255,80,80,0.30)";
+  ctx.beginPath(); ctx.arc(-r * 0.55, r * 0.22, r * 0.13, 0, Math.PI * 2); ctx.arc(r * 0.55, r * 0.22, r * 0.13, 0, Math.PI * 2); ctx.fill();
+  // eyes
+  const ex = r * 0.33, ey = -r * 0.1, es = r * 0.17;
+  if (t >= 8) {
+    ctx.fillStyle = "#111";
+    ctx.beginPath(); ctx.ellipse(-ex, ey, es * 1.55, es * 1.1, 0, 0, Math.PI * 2); ctx.ellipse(ex, ey, es * 1.55, es * 1.1, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#111"; ctx.lineWidth = r * 0.06; ctx.beginPath(); ctx.moveTo(-ex, ey - es * 0.5); ctx.lineTo(ex, ey - es * 0.5); ctx.stroke();
+    ctx.strokeStyle = "rgba(255,255,255,0.7)"; ctx.lineWidth = r * 0.035;
+    ctx.beginPath(); ctx.moveTo(-ex - es * 0.9, ey - es * 0.3); ctx.lineTo(-ex - es * 0.3, ey - es * 0.7); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(ex - es * 0.9, ey - es * 0.3); ctx.lineTo(ex - es * 0.3, ey - es * 0.7); ctx.stroke();
+  } else if (blink) {
+    ctx.strokeStyle = "#2a160c"; ctx.lineWidth = Math.max(1.5, r * 0.06); ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(-ex - es, ey); ctx.lineTo(-ex + es, ey); ctx.moveTo(ex - es, ey); ctx.lineTo(ex + es, ey); ctx.stroke();
+  } else {
+    ctx.fillStyle = "#fff";
+    ctx.beginPath(); ctx.arc(-ex, ey, es, 0, Math.PI * 2); ctx.arc(ex, ey, es, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#2a160c";
+    ctx.beginPath(); ctx.arc(-ex + es * 0.15, ey + es * 0.1, es * 0.55, 0, Math.PI * 2); ctx.arc(ex + es * 0.15, ey + es * 0.1, es * 0.55, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#fff";
+    ctx.beginPath(); ctx.arc(-ex + es * 0.3, ey - es * 0.15, es * 0.18, 0, Math.PI * 2); ctx.arc(ex + es * 0.3, ey - es * 0.15, es * 0.18, 0, Math.PI * 2); ctx.fill();
+  }
+  if (t === 7) { // round specs
+    ctx.strokeStyle = "#d9c27a"; ctx.lineWidth = r * 0.045;
+    ctx.beginPath(); ctx.arc(-ex, ey, es * 1.4, 0, Math.PI * 2); ctx.moveTo(ex + es * 1.4, ey); ctx.arc(ex, ey, es * 1.4, 0, Math.PI * 2);
+    ctx.moveTo(-ex + es * 1.4, ey); ctx.lineTo(ex - es * 1.4, ey); ctx.stroke();
+  }
+  // mustache
+  if (t >= 6 && t <= 8) {
+    ctx.fillStyle = "#1c0f08";
+    ctx.beginPath(); ctx.ellipse(-r * 0.15, r * 0.13, r * 0.19, r * 0.075, 0.25, 0, Math.PI * 2);
+    ctx.ellipse(r * 0.15, r * 0.13, r * 0.19, r * 0.075, -0.25, 0, Math.PI * 2); ctx.fill();
+  }
+  // mouth
+  ctx.strokeStyle = "#2a160c"; ctx.lineWidth = Math.max(1.5, r * 0.065); ctx.lineCap = "round";
+  if (t === 9 || t === 3) {
+    ctx.fillStyle = "#7a1f1f"; ctx.beginPath(); ctx.arc(0, r * 0.25, r * 0.2, 0, Math.PI); ctx.closePath(); ctx.fill(); ctx.stroke();
+  } else {
+    ctx.beginPath(); ctx.arc(0, r * 0.2, r * 0.22, Math.PI * 0.15, Math.PI * 0.85); ctx.stroke();
+  }
+  // front accessories
+  if (t === 6) { // cap
+    ctx.fillStyle = "#d32f2f"; ctx.beginPath(); ctx.ellipse(0, -r * 0.82, r * 0.55, r * 0.3, 0, Math.PI, 0); ctx.fill();
+    ctx.fillRect(-r * 0.05, -r * 0.84, r * 0.75, r * 0.1);
+  }
+  if (t === 8) { // gold chain
+    ctx.strokeStyle = "#FFD54A"; ctx.lineWidth = r * 0.07; ctx.setLineDash([r * 0.08, r * 0.05]);
+    ctx.beginPath(); ctx.arc(0, r * 0.05, r * 0.85, Math.PI * 0.3, Math.PI * 0.7); ctx.stroke(); ctx.setLineDash([]);
+  }
+  if (t === 9) { // crown
+    const cy = -r * 0.85, cw = r * 0.6, ch = r * 0.45;
+    ctx.fillStyle = "#FFD54A"; ctx.strokeStyle = "#b8860b"; ctx.lineWidth = r * 0.04;
+    ctx.beginPath(); ctx.moveTo(-cw, cy); ctx.lineTo(-cw, cy - ch); ctx.lineTo(-cw * 0.5, cy - ch * 0.5);
+    ctx.lineTo(0, cy - ch * 1.15); ctx.lineTo(cw * 0.5, cy - ch * 0.5); ctx.lineTo(cw, cy - ch); ctx.lineTo(cw, cy); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#e53935"; ctx.beginPath(); ctx.arc(0, cy - ch * 0.35, r * 0.07, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+let bgGrad = null, bgGradOY = null;
+function draw() {
+  ctx.save();
+  if (shake > 0) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+  // background
+  if (!bgGrad || bgGradOY !== OY) { // rebuilt only when the screen size changes
+    bgGrad = ctx.createLinearGradient(0, -OY, 0, H + OY); bgGradOY = OY;
+    bgGrad.addColorStop(0, "#FFE7C2"); bgGrad.addColorStop(1, "#FFB66B");
+  }
+  ctx.fillStyle = bgGrad; ctx.fillRect(-OX - 20, -OY - 20, W + 2 * OX + 40, H + 2 * OY + 40);
+  if (OX > 110) drawSides();
+  // HUD
+  ctx.fillStyle = "#3E2723"; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+  ctx.font = "800 34px system-ui,sans-serif"; ctx.fillText(score, 18, 46);
+  ctx.font = "600 14px system-ui,sans-serif"; ctx.fillText("BEST " + Math.max(best, score), 20, 68);
+  ctx.textAlign = "center"; ctx.font = "800 15px system-ui,sans-serif"; ctx.fillText("NEXT", 150, 22);
+  drawChar(150, 48, Math.min(TIERS[nxt].r, 22), nxt, false);
+  // cup
+  ctx.fillStyle = "rgba(255,255,255,0.35)";
+  roundRect(L - 6, TOP - 6, R - L + 12, BOT - TOP + 12, 22); ctx.fill();
+  ctx.strokeStyle = "#8a3b12"; ctx.lineWidth = 6; roundRect(L - 6, TOP - 6, R - L + 12, BOT - TOP + 12, 22); ctx.stroke();
+  // danger line
+  const warn = dangerT > 0;
+  ctx.strokeStyle = warn && Math.floor(gameT * 8) % 2 ? "#ff1744" : "rgba(138,59,18,0.45)";
+  ctx.lineWidth = warn ? 4 : 2; ctx.setLineDash([10, 8]);
+  ctx.beginPath(); ctx.moveTo(L, DANGER_Y); ctx.lineTo(R, DANGER_Y); ctx.stroke(); ctx.setLineDash([]);
+  // aim guide + held piece
+  if (state === "play") {
+    const r = TIERS[cur].r, x = clamp(aimX, L + r, R - r);
+    ctx.strokeStyle = "rgba(62,39,35,0.25)"; ctx.lineWidth = 2; ctx.setLineDash([4, 8]);
+    ctx.beginPath(); ctx.moveTo(x, DROP_Y + r); ctx.lineTo(x, BOT); ctx.stroke(); ctx.setLineDash([]);
+    ctx.globalAlpha = cooldown > 0 ? 0.45 : 1;
+    drawChar(x, DROP_Y, r, cur, false);
+    ctx.globalAlpha = 1;
+  }
+  // characters (squash a little when they land hard)
+  for (const b of bodies) {
+    if (b.sq > 0.01) {
+      ctx.save(); ctx.translate(b.x, b.y + b.r * b.sq); ctx.scale(1 + b.sq, 1 - b.sq);
+      drawChar(0, 0, b.r * b.grow, b.t, b.blinkT < 0); ctx.restore();
+    } else drawChar(b.x, b.y, b.r * b.grow, b.t, b.blinkT < 0);
+  }
+  // merge rings
+  for (const g of rings) {
+    ctx.globalAlpha = Math.max(0, g.life); ctx.strokeStyle = g.c; ctx.lineWidth = 6 * g.life;
+    ctx.beginPath(); ctx.arc(g.x, g.y, g.r * (1.9 - g.life * 0.9), 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  // first-time tutorial: a hand sliding over the cup until the first drop
+  if (state === "play" && !tutDone) {
+    const hx = W / 2 + Math.sin(tutT * 2.2) * 120;
+    ctx.globalAlpha = 0.9; ctx.font = "44px system-ui,sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("👆", hx, DROP_Y + 95);
+    ctx.font = "800 18px system-ui,sans-serif"; ctx.lineWidth = 4; ctx.strokeStyle = "rgba(255,255,255,0.9)"; ctx.fillStyle = "#3E2723";
+    const tip = touch ? "Slide to aim · lift to drop" : "Move to aim · click to drop";
+    ctx.strokeText(tip, W / 2, DROP_Y + 150); ctx.fillText(tip, W / 2, DROP_Y + 150);
+    ctx.font = "700 15px system-ui,sans-serif";
+    ctx.strokeText("Two of the same = MERGE!", W / 2, DROP_Y + 175); ctx.fillText("Two of the same = MERGE!", W / 2, DROP_Y + 175);
+    ctx.globalAlpha = 1;
+  }
+  // danger: red glow around the cup while it's about to overflow
+  if (state === "play" && dangerT > 0) {
+    ctx.globalAlpha = Math.min(0.5, dangerT / 2.2) * (0.6 + 0.4 * Math.sin(gameT * 14));
+    ctx.strokeStyle = "#ff1744"; ctx.lineWidth = 14; roundRect(L - 6, TOP - 6, R - L + 12, BOT - TOP + 12, 22); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  // particles
+  for (const p of parts) { ctx.globalAlpha = Math.min(1, p.life * 2); ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill(); }
+  ctx.globalAlpha = 1;
+  // evolution strip
+  const sy = 730, gap = (W - 40) / (TIERS.length - 1);
+  for (let i = 0; i < TIERS.length; i++) {
+    const x = 20 + i * gap;
+    if (i <= bestTier) drawChar(x, sy, 13, i, false);
+    else { ctx.fillStyle = "rgba(62,39,35,0.35)"; ctx.beginPath(); ctx.arc(x, sy, 13, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#fff"; ctx.font = "800 14px system-ui,sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("?", x, sy + 1); }
+  }
+  // popups
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  for (const p of pops) {
+    ctx.globalAlpha = Math.min(1, p.life * 1.6);
+    ctx.font = `900 ${p.size}px system-ui,sans-serif`;
+    ctx.lineWidth = 4; ctx.strokeStyle = "rgba(40,20,10,0.8)"; ctx.strokeText(p.text, p.x, p.y);
+    ctx.fillStyle = p.c; ctx.fillText(p.text, p.x, p.y);
+  }
+  ctx.globalAlpha = 1;
+  if (banner) drawBanner();
+  ctx.restore();
+}
+// "NEW CHARACTER!" card the first time a player ever makes a character
+function drawBanner() {
+  const T = TIERS[banner.t], k = banner.life;
+  const a = Math.min(1, k * 3, (2.8 - k) * 6);          // fade in and out
+  const y = 250 - (1 - Math.min(1, (2.8 - k) * 5)) * 40; // slide down
+  ctx.save(); ctx.globalAlpha = a;
+  ctx.fillStyle = "rgba(62,39,35,0.9)"; roundRect(40, y - 55, W - 80, 110, 20); ctx.fill();
+  ctx.strokeStyle = "#FFD54A"; ctx.lineWidth = 3; roundRect(40, y - 55, W - 80, 110, 20); ctx.stroke();
+  drawChar(95, y, 38, banner.t, false);
+  ctx.textAlign = "left"; ctx.textBaseline = "middle";
+  ctx.fillStyle = "#FFD54A"; ctx.font = "900 15px system-ui,sans-serif"; ctx.fillText("NEW CHARACTER!", 150, y - 28);
+  ctx.fillStyle = "#fff"; ctx.font = "900 24px system-ui,sans-serif"; ctx.fillText(T.n, 150, y);
+  ctx.font = "600 14px system-ui,sans-serif"; ctx.fillStyle = "#FFE7C2"; ctx.fillText(T.line, 150, y + 26);
+  ctx.restore();
+}
+// Wide screens (desktop 16:9): fill the space beside the cup with the title and two big characters
+function drawSides() {
+  const t = performance.now() / 1000;
+  const size = Math.min(OX * 0.8, 300);
+  const lx = -OX / 2, rx = W + OX / 2;
+  ctx.save();
+  ctx.fillStyle = "rgba(255,255,255,0.35)";
+  ctx.beginPath(); ctx.arc(lx, H * 0.55, size * 0.62, 0, Math.PI * 2); ctx.arc(rx, H * 0.55, size * 0.62, 0, Math.PI * 2); ctx.fill();
+  const bob = Math.sin(t * 2) * 8;
+  const bhai = IMGS[8], king = IMGS[9];
+  if (bhai.complete && bhai.naturalWidth) ctx.drawImage(bhai, lx - size / 2, H * 0.55 - size / 2 + bob, size, size);
+  if (king.complete && king.naturalWidth) ctx.drawImage(king, rx - size / 2, H * 0.55 - size / 2 - bob, size, size);
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  const fs = Math.min(56, OX * 0.2);
+  ctx.font = `900 ${fs}px system-ui,sans-serif`;
+  ctx.lineWidth = fs * 0.16; ctx.strokeStyle = "#8a3b12"; ctx.fillStyle = "#FFD54A";
+  ctx.strokeText("Chai Bhai", lx, H * 0.17); ctx.fillText("Chai Bhai", lx, H * 0.17);
+  ctx.strokeText("Drop", lx, H * 0.17 + fs * 1.05); ctx.fillText("Drop", lx, H * 0.17 + fs * 1.05);
+  ctx.font = `800 ${fs * 0.42}px system-ui,sans-serif`; ctx.fillStyle = "#3E2723";
+  ctx.fillText("Merge your way to", rx, H * 0.17, OX * 0.92); ctx.fillText("the CHAI SAMRAT 👑", rx, H * 0.17 + fs * 0.6, OX * 0.92);
+  ctx.restore();
+}
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.closePath();
+}
+
+// ---------- Loop ----------
+document.getElementById("menuBest").textContent = best ? "Best: " + best : "";
+let last = performance.now(), acc = 0;
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (state === "play") { acc += dt; while (acc >= STEP) { update(STEP); acc -= STEP; } }
+  else acc = 0;
+  updateFx(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+Poki.init(imagesReady);
+requestAnimationFrame(frame);
+
+// test hook: only on a local test server, never in the published game
+if (location.hostname === "localhost") window.__chai = { get state() { return state; }, get bodies() { return bodies; }, get score() { return score; },
+  get cur() { return cur; }, get maxTier() { return bodies.reduce((m, b) => Math.max(m, b.t), 0); },
+  setState: s => { state = s; }, TIERS, SPAWN_W,
+  drop: x => { aimX = x; drop(); }, start: startGame, step: n => { for (let i = 0; i < n; i++) update(STEP); },
+  spawn: (t, x, y) => { bodies.push(newBody(x, y, t)); }, keep: keepPlaying };
+})();
+</script>
+</body>
+</html>
